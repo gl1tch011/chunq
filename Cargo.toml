@@ -1,8 +1,8 @@
 [package]
 name = "chunq"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-description = "100% pure Rust ultra-fast P2P file & folder transfer (Native GPU UI + CLI) built on iroh and BLAKE3"
+description = "100% pure Rust ultra-fast P2P file & folder transfer (Native GPU UI + CLI + Auto-Updater) built on iroh and BLAKE3"
 license = "MIT"
 
 [dependencies]
@@ -17,8 +17,10 @@ eframe = { version = "0.31", default-features = false, features = ["default_font
 indicatif = "0.17"
 iroh = "1.7"
 postcard = { version = "1.1", features = ["alloc"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 tar = "0.4"
 tokio = { version = "1", features = ["full"] }
 

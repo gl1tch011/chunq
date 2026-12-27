@@ -3,6 +3,7 @@ use chunq::protocol::{PairCode, DEFAULT_CHUNK_SIZE};
 use chunq::receiver::{run_receiver, ReceiverConfig};
 use chunq::sender::{run_sender, SenderConfig};
 use chunq::transfer::{mbps_to_bytes_per_sec, TransferEvent};
+use chunq::updater::{check_for_update, download_and_install, UpdateInfo, CURRENT_VERSION};
 use eframe::egui::{
     self, Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, Pos2, Rect, RichText,
     Sense, Stroke, StrokeKind, Vec2,
@@ -37,6 +38,17 @@ enum ActiveTab {
     Send,
     Receive,
     History,
+    Updates,
+}
+
+#[derive(Debug, Clone)]
+enum UpdateState {
+    Idle,
+    Checking,
+    UpToDate,
+    Available(UpdateInfo),
+    Installing(String),
+    Error(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +143,12 @@ struct ChunqApp {
     // Session history
     history: Vec<HistoryEntry>,
 
+    // Auto-updater state
+    update_state: UpdateState,
+    github_token_input: String,
+    update_rx: mpsc::UnboundedReceiver<UpdateState>,
+    update_tx: mpsc::UnboundedSender<UpdateState>,
+
     // Engine channels
     msg_rx: Option<mpsc::UnboundedReceiver<EngineMessage>>,
     cancel_tx: Option<watch::Sender<bool>>,
@@ -148,6 +166,18 @@ impl ChunqApp {
         let default_output = dirs::download_dir()
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| PathBuf::from("."));
+
+        let (update_tx, update_rx) = mpsc::unbounded_channel();
+
+        // Silent background update check on startup
+        let tx_boot = update_tx.clone();
+        let ctx_boot = cc.egui_ctx.clone();
+        rt.spawn(async move {
+            if let Ok(Some(info)) = check_for_update(None).await {
+                let _ = tx_boot.send(UpdateState::Available(info));
+                ctx_boot.request_repaint();
+            }
+        });
 
         Self {
             rt,
@@ -174,9 +204,50 @@ impl ChunqApp {
             smoothed_speed_bps: 0.0,
             speed_history: VecDeque::with_capacity(60),
             history: Vec::new(),
+            update_state: UpdateState::Idle,
+            github_token_input: String::new(),
+            update_rx,
+            update_tx,
             msg_rx: None,
             cancel_tx: None,
         }
+    }
+
+    fn trigger_update_check(&mut self, ctx: &egui::Context) {
+        self.update_state = UpdateState::Checking;
+        let tx = self.update_tx.clone();
+        let tok = if self.github_token_input.trim().is_empty() {
+            None
+        } else {
+            Some(self.github_token_input.trim().to_string())
+        };
+        let repaint = ctx.clone();
+        self.rt.spawn(async move {
+            let state = match check_for_update(tok.as_deref()).await {
+                Ok(Some(info)) => UpdateState::Available(info),
+                Ok(None) => UpdateState::UpToDate,
+                Err(e) => UpdateState::Error(format!("{e:#}")),
+            };
+            let _ = tx.send(state);
+            repaint.request_repaint();
+        });
+    }
+
+    fn trigger_update_install(&mut self, info: UpdateInfo, ctx: &egui::Context) {
+        self.update_state = UpdateState::Installing(info.version.clone());
+        let tx = self.update_tx.clone();
+        let tok = if self.github_token_input.trim().is_empty() {
+            None
+        } else {
+            Some(self.github_token_input.trim().to_string())
+        };
+        let repaint = ctx.clone();
+        self.rt.spawn(async move {
+            if let Err(e) = download_and_install(&info, tok.as_deref()).await {
+                let _ = tx.send(UpdateState::Error(format!("{e:#}")));
+                repaint.request_repaint();
+            }
+        });
     }
 
     fn is_busy(&self) -> bool {
@@ -465,6 +536,10 @@ impl ChunqApp {
     }
 
     fn poll_events(&mut self) {
+        while let Ok(up) = self.update_rx.try_recv() {
+            self.update_state = up;
+        }
+
         let mut finished = false;
         let mut pending = Vec::new();
         if let Some(rx) = &mut self.msg_rx {
@@ -726,6 +801,22 @@ impl ChunqApp {
             ) {
                 self.tab = ActiveTab::History;
             }
+            ui.add_space(6.0);
+            let update_badge = if matches!(self.update_state, UpdateState::Available(_)) {
+                Some(1)
+            } else {
+                None
+            };
+            if sidebar_nav_item(
+                ui,
+                "Updates",
+                NavIcon::Updates,
+                self.tab == ActiveTab::Updates,
+                true,
+                update_badge,
+            ) {
+                self.tab = ActiveTab::Updates;
+            }
 
             // Bottom security & engine badge
             ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
@@ -749,9 +840,11 @@ impl ChunqApp {
                         });
                         ui.add_space(3.0);
                         ui.label(
-                            RichText::new("BLAKE3 • 256 KiB Stream\n< 30 MB RAM • Pure Rust")
-                                .color(TEXT_DIM)
-                                .size(10.5),
+                            RichText::new(format!(
+                                "BLAKE3 • 256 KiB Stream\nv{CURRENT_VERSION} • 100% Pure Rust"
+                            ))
+                            .color(TEXT_DIM)
+                            .size(10.5),
                         );
                     });
             });
@@ -1581,6 +1674,149 @@ impl ChunqApp {
             }
         });
     }
+    fn render_updates_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.label(
+            RichText::new("Auto-Updater")
+                .color(TEXT_PRIMARY)
+                .size(21.0)
+                .strong(),
+        );
+        ui.label(
+            RichText::new(format!(
+                "Current version: v{CURRENT_VERSION}  •  Source: github.com/gl1tch011/chunq"
+            ))
+            .color(TEXT_MUTED)
+            .size(12.5),
+        );
+        ui.add_space(14.0);
+
+        card_frame(BORDER_SUBTLE).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+
+            let is_busy_update = matches!(
+                self.update_state,
+                UpdateState::Checking | UpdateState::Installing(_)
+            );
+
+            match self.update_state.clone() {
+                UpdateState::Idle => {
+                    ui.label(
+                        RichText::new("Click below to check GitHub Releases for a newer version.")
+                            .color(TEXT_MUTED)
+                            .size(13.0),
+                    );
+                }
+                UpdateState::Checking => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(
+                            RichText::new("Checking GitHub Releases...")
+                                .color(ACCENT_CYAN_BRIGHT)
+                                .size(13.5)
+                                .strong(),
+                        );
+                    });
+                }
+                UpdateState::UpToDate => {
+                    ui.label(
+                        RichText::new(format!(
+                            "You are on the latest version (v{CURRENT_VERSION})."
+                        ))
+                        .color(ACCENT_GREEN)
+                        .size(13.5)
+                        .strong(),
+                    );
+                }
+                UpdateState::Available(info) => {
+                    ui.label(
+                        RichText::new(format!("New version available: v{}", info.version))
+                            .color(ACCENT_GREEN)
+                            .size(15.0)
+                            .strong(),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new("Chunq will download the new binary, replace itself atomically, and restart.")
+                            .color(TEXT_MUTED)
+                            .size(12.0),
+                    );
+                    ui.add_space(10.0);
+                    let install_btn = egui::Button::new(
+                        RichText::new(format!("Download & Install v{}", info.version))
+                            .color(BG_MAIN)
+                            .size(14.5)
+                            .strong(),
+                    )
+                    .fill(ACCENT_GREEN)
+                    .corner_radius(CornerRadius::same(10))
+                    .min_size(Vec2::new(ui.available_width(), 42.0));
+                    if ui.add(install_btn).clicked() {
+                        self.trigger_update_install(info, ctx);
+                    }
+                }
+                UpdateState::Installing(ver) => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(
+                            RichText::new(format!("Downloading & installing v{ver}..."))
+                                .color(ACCENT_CYAN_BRIGHT)
+                                .size(13.5)
+                                .strong(),
+                        );
+                    });
+                }
+                UpdateState::Error(err) => {
+                    Frame::new()
+                        .fill(Color32::from_rgba_unmultiplied(239, 68, 68, 25))
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            Color32::from_rgba_unmultiplied(239, 68, 68, 90),
+                        ))
+                        .corner_radius(CornerRadius::same(8))
+                        .inner_margin(Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(
+                                RichText::new(err)
+                                    .color(Color32::from_rgb(252, 165, 165))
+                                    .size(12.5),
+                            );
+                        });
+                }
+            }
+
+            ui.add_space(14.0);
+            ui.label(
+                RichText::new("OPTIONAL GITHUB TOKEN (ONLY NEEDED WHILE REPO IS PRIVATE)")
+                    .color(TEXT_DIM)
+                    .size(10.5)
+                    .strong(),
+            );
+            ui.add_space(4.0);
+            ui.add_enabled(
+                !is_busy_update,
+                egui::TextEdit::singleline(&mut self.github_token_input)
+                    .password(true)
+                    .hint_text("ghp_... (or set CHUNQ_GITHUB_TOKEN env var)")
+                    .desired_width(ui.available_width())
+                    .margin(Margin::symmetric(10, 8)),
+            );
+
+            ui.add_space(12.0);
+            let check_btn = egui::Button::new(
+                RichText::new("Check for Updates")
+                    .color(BG_MAIN)
+                    .size(14.0)
+                    .strong(),
+            )
+            .fill(ACCENT_CYAN)
+            .corner_radius(CornerRadius::same(10))
+            .min_size(Vec2::new(ui.available_width(), 40.0));
+            if ui.add_enabled(!is_busy_update, check_btn).clicked() {
+                self.trigger_update_check(ctx);
+            }
+        });
+    }
 }
 
 impl eframe::App for ChunqApp {
@@ -1591,7 +1827,12 @@ impl eframe::App for ChunqApp {
             .copied_feedback
             .map(|(_, t)| t.elapsed() < Duration::from_secs(2))
             .unwrap_or(false);
-        if self.is_busy() {
+        if self.is_busy()
+            || matches!(
+                self.update_state,
+                UpdateState::Checking | UpdateState::Installing(_)
+            )
+        {
             ctx.request_repaint_after(Duration::from_millis(45));
         } else if copy_active {
             ctx.request_repaint_after(Duration::from_millis(200));
@@ -1631,12 +1872,55 @@ impl eframe::App for ChunqApp {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        // Top Update Available banner if a newer release is found
+                        if let UpdateState::Available(info) = self.update_state.clone() {
+                            if self.tab != ActiveTab::Updates {
+                                Frame::new()
+                                    .fill(Color32::from_rgba_unmultiplied(16, 185, 129, 28))
+                                    .stroke(Stroke::new(1.0_f32, ACCENT_GREEN))
+                                    .corner_radius(CornerRadius::same(10))
+                                    .inner_margin(Margin::symmetric(14, 10))
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "Update available: Chunq v{}",
+                                                    info.version
+                                                ))
+                                                .color(ACCENT_GREEN)
+                                                .size(13.0)
+                                                .strong(),
+                                            );
+                                            ui.with_layout(
+                                                Layout::right_to_left(Align::Center),
+                                                |ui| {
+                                                    let btn = egui::Button::new(
+                                                        RichText::new("Install & Restart")
+                                                            .color(BG_MAIN)
+                                                            .size(12.0)
+                                                            .strong(),
+                                                    )
+                                                    .fill(ACCENT_GREEN)
+                                                    .corner_radius(CornerRadius::same(6));
+                                                    if ui.add(btn).clicked() {
+                                                        self.trigger_update_install(info, ctx);
+                                                    }
+                                                },
+                                            );
+                                        });
+                                    });
+                                ui.add_space(12.0);
+                            }
+                        }
+
                         match self.tab {
                             ActiveTab::Send => self.render_send_view(ui, ctx),
                             ActiveTab::Receive => self.render_receive_view(ui, ctx),
                             ActiveTab::History => self.render_history_view(ui),
+                            ActiveTab::Updates => self.render_updates_view(ui, ctx),
                         }
-                        if self.tab != ActiveTab::History {
+                        if matches!(self.tab, ActiveTab::Send | ActiveTab::Receive) {
                             self.render_live_dashboard(ui);
                         }
                     });
@@ -1649,6 +1933,7 @@ enum NavIcon {
     Send,
     Receive,
     History,
+    Updates,
 }
 
 fn sidebar_nav_item(
@@ -1701,6 +1986,12 @@ fn sidebar_nav_item(
             p.circle_stroke(ic, 6.5, st);
             p.line_segment([ic, Pos2::new(ic.x, ic.y - 3.8)], st);
             p.line_segment([ic, Pos2::new(ic.x + 3.2, ic.y + 1.5)], st);
+        }
+        NavIcon::Updates => {
+            p.circle_stroke(ic, 6.2, st);
+            p.line_segment([Pos2::new(ic.x, ic.y - 3.5), Pos2::new(ic.x, ic.y + 3.5)], st);
+            p.line_segment([Pos2::new(ic.x - 3.0, ic.y + 0.5), Pos2::new(ic.x, ic.y + 3.5)], st);
+            p.line_segment([Pos2::new(ic.x + 3.0, ic.y + 0.5), Pos2::new(ic.x, ic.y + 3.5)], st);
         }
     }
 

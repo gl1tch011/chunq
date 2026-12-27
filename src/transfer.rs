@@ -189,9 +189,10 @@ pub async fn build_file_metadata(path: &Path, chunk_size: u32) -> Result<FileMet
     })
 }
 
-/// Streams a single chunk from `file` to `writer` in a single pass using `buf` (64 KiB),
-/// computing its BLAKE3 hash on the fly and appending a [`ChunkTrailer`].
-pub async fn send_chunk<W>(
+/// Streams a single chunk from `file` to `writer` in a single pass using `buf` (256 KiB),
+/// computing its BLAKE3 hash on the fly, reporting live sub-chunk byte progress via `on_bytes`,
+/// and appending a [`ChunkTrailer`].
+pub async fn send_chunk<W, F>(
     file: &mut File,
     writer: &mut W,
     metadata: &FileMetadata,
@@ -199,9 +200,11 @@ pub async fn send_chunk<W>(
     buf: &mut [u8],
     limiter: &mut Option<RateLimiter>,
     cancel: &mut watch::Receiver<bool>,
+    mut on_bytes: F,
 ) -> Result<u32>
 where
     W: AsyncWrite + Unpin,
+    F: FnMut(u64),
 {
     let chunk_len = metadata
         .chunk_len(chunk_index)
@@ -244,6 +247,7 @@ where
             .await
             .with_context(|| format!("failed to stream chunk {chunk_index} to peer"))?;
         remaining -= step;
+        on_bytes(step as u64);
     }
 
     let hash = *hasher.finalize().as_bytes();
@@ -260,17 +264,20 @@ pub struct ReceivedChunk {
 }
 
 /// Receives a single streamed chunk from `reader`, writes it directly to `file` at its
-/// target offset using `buf` (64 KiB), and verifies its BLAKE3 hash against the trailer.
-pub async fn receive_chunk<R>(
+/// target offset using `buf` (256 KiB), reports live sub-chunk byte progress via `on_bytes`,
+/// and verifies its BLAKE3 hash against the trailer.
+pub async fn receive_chunk<R, F>(
     reader: &mut R,
     file: &mut File,
     metadata: &FileMetadata,
     buf: &mut [u8],
     limiter: &mut Option<RateLimiter>,
     cancel: &mut watch::Receiver<bool>,
+    mut on_bytes: F,
 ) -> Result<ReceivedChunk>
 where
     R: AsyncRead + Unpin,
+    F: FnMut(u64),
 {
     let header: ChunkHeader = read_frame(reader).await?;
     let expected_len = metadata
@@ -313,6 +320,7 @@ where
             .await
             .with_context(|| format!("failed to write chunk {} to partial file", header.index))?;
         remaining -= step;
+        on_bytes(step as u64);
     }
 
     let trailer: ChunkTrailer = read_frame(reader).await?;
@@ -384,6 +392,7 @@ mod tests {
                     &mut buf,
                     &mut limiter,
                     &mut rx_send,
+                    |_| {},
                 )
                 .await
                 .unwrap();
@@ -399,7 +408,6 @@ mod tests {
             .open(&dst_path)
             .await
             .unwrap();
-        dst_file.set_len(meta.file_size).await.unwrap();
 
         let mut buf = vec![0u8; IO_BUFFER_SIZE];
         let mut limiter = None;
@@ -412,6 +420,7 @@ mod tests {
                 &mut buf,
                 &mut limiter,
                 &mut rx_recv,
+                |_| {},
             )
             .await
             .unwrap();

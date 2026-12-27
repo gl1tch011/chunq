@@ -373,6 +373,10 @@ where
         .write_all(&payload)
         .await
         .context("failed to write frame payload")?;
+    writer
+        .flush()
+        .await
+        .context("failed to flush protocol frame")?;
     Ok(())
 }
 

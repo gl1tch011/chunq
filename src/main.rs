@@ -16,6 +16,9 @@ use console::style;
 use tokio::sync::{mpsc, watch};
 
 fn main() {
+    // Clean up any leftover `.old` binary from a previous Windows self-update.
+    chunq::updater::cleanup_old_binary();
+
     // Double-clicking chunq.exe (no arguments) opens the 100% pure Rust GPU Desktop UI.
     if std::env::args_os().len() <= 1 {
         if let Err(err) = gui::run_gui() {

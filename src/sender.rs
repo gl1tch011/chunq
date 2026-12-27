@@ -8,11 +8,22 @@ use crate::transfer::{
     IO_BUFFER_SIZE,
 };
 use anyhow::{bail, Context, Result};
-use iroh::{endpoint::presets, Endpoint};
+use iroh::{
+    endpoint::{presets, QuicTransportConfig},
+    Endpoint,
+};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tokio::fs::File;
 use tokio::sync::{mpsc, watch};
+
+fn build_transport_config() -> QuicTransportConfig {
+    let mut builder = QuicTransportConfig::builder().keep_alive_interval(Duration::from_secs(5));
+    if let Ok(timeout) = Duration::from_secs(60).try_into() {
+        builder = builder.max_idle_timeout(Some(timeout));
+    }
+    builder.build()
+}
 
 /// Configuration for running a Chunq sender node.
 #[derive(Debug, Clone)]
@@ -36,7 +47,7 @@ impl SenderConfig {
 /// 1. Fingerprints the target file in O(1) time.
 /// 2. Generates a 6-digit pair code and starts an `iroh` QUIC endpoint with NAT traversal & relay fallback.
 /// 3. Emits both the 6-digit pair code and a full offline/LAN ticket via `events`.
-/// 4. Streams only the chunks the receiver is missing using a 64 KiB buffer.
+/// 4. Streams only the chunks the receiver is missing using a 256 KiB buffer.
 pub async fn run_sender(
     config: SenderConfig,
     events: mpsc::UnboundedSender<TransferEvent>,
@@ -52,14 +63,15 @@ pub async fn run_sender(
 
     let endpoint = Endpoint::builder(presets::N0)
         .secret_key(secret_key)
+        .transport_config(build_transport_config())
         .alpns(vec![ALPN.to_vec()])
         .bind()
         .await
         .context("failed to bind iroh P2P endpoint")?;
 
-    // Wait briefly for relay / NAT / DNS discovery publication so both 6-digit
-    // pair codes and direct tickets work immediately.
-    let _ = tokio::time::timeout(Duration::from_secs(6), endpoint.online()).await;
+    // Wait for home relay + NAT + Pkarr DNS publication so cross-network peers
+    // can immediately resolve the 6-digit pair code or ticket.
+    let _ = tokio::time::timeout(Duration::from_secs(8), endpoint.online()).await;
 
     let ticket = TransferTicket {
         addr: endpoint.addr(),
@@ -200,6 +212,11 @@ pub async fn run_sender(
                         return Ok(());
                     }
 
+                    let events_cb = events.clone();
+                    let file_size = metadata.file_size;
+                    let total_chunks = metadata.total_chunks;
+                    let mut live_bytes = total_bytes_acknowledged;
+
                     let sent = match send_chunk(
                         &mut file,
                         &mut send_stream,
@@ -208,6 +225,15 @@ pub async fn run_sender(
                         &mut buf,
                         &mut limiter,
                         &mut cancel,
+                        |delta| {
+                            live_bytes = (live_bytes + delta).min(file_size);
+                            let _ = events_cb.send(TransferEvent::Progress {
+                                bytes_transferred: live_bytes,
+                                total_bytes: file_size,
+                                chunks_completed: chunks_completed.min(total_chunks),
+                                total_chunks,
+                            });
+                        },
                     )
                     .await
                     {
@@ -244,6 +270,7 @@ pub async fn run_sender(
                     &mut buf,
                     &mut limiter,
                     &mut cancel,
+                    |_| {},
                 )
                 .await?;
                 session_bytes += u64::from(sent);

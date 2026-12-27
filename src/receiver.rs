@@ -5,11 +5,22 @@ use crate::protocol::{
 };
 use crate::transfer::{receive_chunk, RateLimiter, TransferEvent, IO_BUFFER_SIZE};
 use anyhow::{bail, Context, Result};
-use iroh::{endpoint::presets, Endpoint, EndpointAddr};
+use iroh::{
+    endpoint::{presets, QuicTransportConfig},
+    Endpoint, EndpointAddr,
+};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tokio::fs::OpenOptions;
 use tokio::sync::{mpsc, watch};
+
+fn build_transport_config() -> QuicTransportConfig {
+    let mut builder = QuicTransportConfig::builder().keep_alive_interval(Duration::from_secs(5));
+    if let Ok(timeout) = Duration::from_secs(60).try_into() {
+        builder = builder.max_idle_timeout(Some(timeout));
+    }
+    builder.build()
+}
 
 /// Maximum verification retries for a single corrupted chunk before aborting.
 const MAX_CHUNK_RETRIES: u8 = 3;
@@ -43,7 +54,7 @@ fn sidecar_paths(final_path: &Path) -> (PathBuf, PathBuf) {
 /// 1. Accepts either a 6-digit pair code (`482-917`) or a full `chunq-...` ticket.
 /// 2. Connects directly via `iroh` (NAT hole punching / relay fallback).
 /// 3. Checks for an existing `.chunq.part` + `.chunq.meta` to resume from the last verified chunk.
-/// 4. Streams missing chunks to disk using a 64 KiB buffer, verifying each chunk with BLAKE3.
+/// 4. Streams missing chunks to disk using a 256 KiB buffer, verifying each chunk with BLAKE3.
 /// 5. Atomically finalizes the destination file once all chunks pass verification.
 pub async fn run_receiver(
     config: ReceiverConfig,
@@ -53,7 +64,7 @@ pub async fn run_receiver(
     let _ = events.send(TransferEvent::Initializing);
 
     // Determine candidate (EndpointAddr, auth_token) targets:
-    // - 6-digit PairCode: current 15-min bucket, plus previous bucket for boundary safety.
+    // - 6-digit PairCode: current 15-min bucket, plus -1 and +1 buckets for clock skew safety.
     // - Full ticket: exact EndpointAddr + auth_token.
     let candidates: Vec<(EndpointAddr, [u8; 16])> =
         if let Some(pair_code) = PairCode::parse(&config.ticket) {
@@ -61,9 +72,12 @@ pub async fn run_receiver(
             let (sk_cur, auth_cur) = derive_pair_credentials(&pair_code, bucket);
             let (sk_prev, auth_prev) =
                 derive_pair_credentials(&pair_code, bucket.saturating_sub(1));
+            let (sk_next, auth_next) =
+                derive_pair_credentials(&pair_code, bucket.saturating_add(1));
             vec![
                 (EndpointAddr::new(sk_cur.public()), auth_cur),
                 (EndpointAddr::new(sk_prev.public()), auth_prev),
+                (EndpointAddr::new(sk_next.public()), auth_next),
             ]
         } else {
             let ticket = TransferTicket::decode(&config.ticket)?;
@@ -74,9 +88,14 @@ pub async fn run_receiver(
         .await
         .with_context(|| format!("failed to create output directory {:?}", config.output_dir))?;
 
-    let endpoint = Endpoint::bind(presets::N0)
+    let endpoint = Endpoint::builder(presets::N0)
+        .transport_config(build_transport_config())
+        .bind()
         .await
         .context("failed to bind iroh P2P endpoint")?;
+
+    // Wait briefly for our home relay connection so cross-NAT dialing works reliably.
+    let _ = tokio::time::timeout(Duration::from_secs(6), endpoint.online()).await;
 
     let _ = events.send(TransferEvent::Connecting);
 
@@ -86,6 +105,8 @@ pub async fn run_receiver(
     for (idx, (addr, auth_token)) in candidates.iter().enumerate() {
         let timeout_dur = if candidates.len() > 1 && idx == 0 {
             Duration::from_secs(12)
+        } else if candidates.len() > 1 {
+            Duration::from_secs(8)
         } else {
             Duration::from_secs(20)
         };
@@ -179,14 +200,10 @@ pub async fn run_receiver(
         .await
         .with_context(|| format!("failed to open partial file {:?}", part_path))?;
 
-    // Sparse pre-allocation: instantaneous on ext4/APFS/NTFS even for 100 GiB+ files.
-    let current_len = part_file.metadata().await?.len();
-    if current_len != metadata.file_size {
-        part_file
-            .set_len(metadata.file_size)
-            .await
-            .context("failed to size partial file")?;
-    }
+    // Note: intentionally do NOT pre-call set_len(file_size) here.
+    // On Windows NTFS, SetEndOfFile on large files without FSCTL_SET_SPARSE
+    // forces synchronous zero-filling of gigabytes on disk, freezing transfers at 0%.
+    // Growing sequentially as chunks stream in is instant on Windows, Linux, and macOS.
 
     part_state.save_atomic(&meta_path).await?;
 
@@ -242,6 +259,11 @@ pub async fn run_receiver(
                 return Ok(None);
             }
 
+            let events_cb = events.clone();
+            let file_size = metadata.file_size;
+            let total_chunks = metadata.total_chunks;
+            let mut live_bytes = bytes_done;
+
             let received = match receive_chunk(
                 &mut recv_stream,
                 &mut part_file,
@@ -249,6 +271,15 @@ pub async fn run_receiver(
                 &mut buf,
                 &mut limiter,
                 &mut cancel,
+                |delta| {
+                    live_bytes = (live_bytes + delta).min(file_size);
+                    let _ = events_cb.send(TransferEvent::Progress {
+                        bytes_transferred: live_bytes,
+                        total_bytes: file_size,
+                        chunks_completed: chunks_done,
+                        total_chunks,
+                    });
+                },
             )
             .await
             {
@@ -317,6 +348,7 @@ pub async fn run_receiver(
                     &mut buf,
                     &mut limiter,
                     &mut cancel,
+                    |_| {},
                 )
                 .await?;
                 if received.verified {
