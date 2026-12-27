@@ -8,9 +8,9 @@ use tokio::fs::File;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt, SeekFrom};
 use tokio::sync::watch;
 
-/// Fixed streaming I/O buffer size (64 KiB) to keep peak RAM usage minimal
-/// even when transferring 100 GiB+ files.
-pub const IO_BUFFER_SIZE: usize = 64 * 1024;
+/// Fixed streaming I/O buffer size (256 KiB) for high-throughput, low-syscall
+/// transfers while keeping peak RAM usage well under 30 MiB for any file size.
+pub const IO_BUFFER_SIZE: usize = 256 * 1024;
 
 /// Sample window size (64 KiB) used to compute the fast O(1) file fingerprint.
 const FINGERPRINT_SAMPLE_SIZE: usize = 64 * 1024;
@@ -78,8 +78,8 @@ impl RateLimiter {
             return None;
         }
         let rate = bytes_per_sec as f64;
-        // Cap burst to 256 KiB (or 0.25s of rate, whichever is smaller) for smooth pacing.
-        let burst = (rate * 0.25).clamp(IO_BUFFER_SIZE as f64, 256.0 * 1024.0);
+        // Cap burst to 1 MiB (or 0.25s of rate) for smooth high-speed pacing.
+        let burst = (rate * 0.25).clamp(IO_BUFFER_SIZE as f64, 1024.0 * 1024.0);
         Some(Self {
             rate_bytes_per_sec: rate,
             burst_bytes: burst,

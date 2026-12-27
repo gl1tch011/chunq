@@ -4,7 +4,7 @@
 )]
 
 mod cli;
-mod webui;
+mod gui;
 
 use anyhow::Result;
 use chunq::receiver::{run_receiver, ReceiverConfig};
@@ -15,11 +15,10 @@ use cli::{print_banner, render_events, Cli, Command};
 use console::style;
 use tokio::sync::{mpsc, watch};
 
-#[tokio::main]
-async fn main() {
-    // Double-clicking chunq.exe (no arguments) opens the modern native Desktop UI!
+fn main() {
+    // Double-clicking chunq.exe (no arguments) opens the 100% pure Rust GPU Desktop UI.
     if std::env::args_os().len() <= 1 {
-        if let Err(err) = webui::run_desktop_ui().await {
+        if let Err(err) = gui::run_gui() {
             eprintln!("\n  {} {:#}\n", style("ERROR").red().bold(), err);
             std::process::exit(1);
         }
@@ -27,7 +26,12 @@ async fn main() {
     }
 
     // Running with arguments (`chunq send ...` / `chunq receive ...`) runs CLI mode.
-    if let Err(err) = run_cli().await {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("failed to build tokio runtime");
+
+    if let Err(err) = rt.block_on(run_cli()) {
         eprintln!("\n  {} {:#}\n", style("ERROR").red().bold(), err);
         std::process::exit(1);
     }
