@@ -1,0 +1,25 @@
+name: Release Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Attach prebuilt release binaries if present
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ -d "releases/${TAG}" ]; then
+            gh release upload "${TAG}" "releases/${TAG}/"* --clobber \
+              || gh release create "${TAG}" "releases/${TAG}/"* --title "Chunq ${TAG}" --generate-notes
+          fi
