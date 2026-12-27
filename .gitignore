@@ -1,0 +1,7 @@
+# Rust build directory (compiled release binary chunq.exe is kept at repo root)
+/target/
+**/*.rs.bk
+*.pdb
+*.chunq.part
+*.chunq.meta
+*.chunq.meta.tmp

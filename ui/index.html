@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="az" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chunq — Unlimited P2P Transfer</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='16' fill='%230D1B2E' stroke='%2306B6D4' stroke-width='3'/%3E%3Cpath d='M18 29L32 15L46 29' fill='none' stroke='%2322D3EE' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M18 35L32 49L46 35' fill='none' stroke='%2310B981' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='28.5' y='28.5' width='7' height='7' rx='2' fill='%23F8FAFC'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #070B14;
+    --bg-elev: #0E1525;
+    --bg-card: rgba(17, 25, 42, 0.86);
+    --bg-card-solid: #11192A;
+    --bg-input: #0A101D;
+    --border: rgba(148, 163, 184, 0.14);
+    --border-strong: rgba(56, 189, 248, 0.35);
+    --text: #F1F5F9;
+    --text-muted: #94A3B8;
+    --text-dim: #64748B;
+    --cyan: #06B6D4;
+    --cyan-bright: #22D3EE;
+    --green: #10B981;
+    --amber: #F59E0B;
+    --red: #EF4444;
+    --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    --radius: 16px;
+  }
+
+  [data-theme="light"] {
+    --bg: #F1F5F9;
+    --bg-elev: #FFFFFF;
+    --bg-card: rgba(255, 255, 255, 0.92);
+    --bg-card-solid: #FFFFFF;
+    --bg-input: #F8FAFC;
+    --border: rgba(15, 23, 42, 0.1);
+    --border-strong: rgba(6, 182, 212, 0.45);
+    --text: #0F172A;
+    --text-muted: #475569;
+    --text-dim: #64748B;
+    --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  input, textarea { user-select: text; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    background-image:
+      radial-gradient(600px circle at 15% -10%, rgba(6, 182, 212, 0.14), transparent 60%),
+      radial-gradient(500px circle at 95% 100%, rgba(16, 185, 129, 0.11), transparent 60%);
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 230px;
+    background: var(--bg-elev);
+    border-right: 1px solid var(--border);
+    padding: 22px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    flex-shrink: 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 6px;
+  }
+
+  .brand-title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1.1;
+  }
+
+  .unlimited-pill {
+    display: inline-block;
+    margin-top: 3px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--green);
+    background: rgba(16, 185, 129, 0.13);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .nav-btn {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 14px;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    text-align: left;
+  }
+
+  .nav-btn:hover {
+    color: var(--text);
+    background: rgba(148, 163, 184, 0.08);
+  }
+
+  .nav-btn.active {
+    color: #04131D;
+    background: linear-gradient(135deg, var(--cyan-bright), var(--cyan));
+    box-shadow: 0 6px 20px rgba(6, 182, 212, 0.28);
+  }
+
+  .nav-btn .badge {
+    margin-left: auto;
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 99px;
+    background: rgba(148, 163, 184, 0.18);
+    color: var(--text);
+  }
+  .nav-btn.active .badge {
+    background: rgba(4, 19, 29, 0.2);
+    color: #04131D;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .control-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .mini-btn {
+    flex: 1;
+    padding: 7px 8px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mini-btn:hover { color: var(--text); border-color: var(--border-strong); }
+  .mini-btn.active { color: var(--cyan-bright); border-color: var(--cyan); }
+
+  .sec-card {
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+  .sec-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    margin-right: 6px;
+    box-shadow: 0 0 8px var(--green);
+  }
+
+  /* Main Workspace */
+  .main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 26px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .main::-webkit-scrollbar { width: 7px; }
+  .main::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 99px; }
+
+  .page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .page-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+  .page-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(12px);
+  }
+
+  /* Picker zone */
+  .picker-zone {
+    border: 1.5px dashed var(--border-strong);
+    border-radius: 14px;
+    padding: 24px 20px;
+    text-align: center;
+    background: rgba(6, 182, 212, 0.03);
+    transition: all 0.2s ease;
+  }
+  .picker-zone:hover {
+    border-color: var(--cyan-bright);
+    background: rgba(6, 182, 212, 0.06);
+  }
+
+  .picker-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 14px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--cyan); transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .btn-primary {
+    width: 100%;
+    padding: 13px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    border: none;
+    color: #04131D;
+    background: linear-gradient(135deg, var(--cyan-bright), var(--cyan));
+    box-shadow: 0 8px 24px rgba(6, 182, 212, 0.28);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+
+  .btn-green {
+    width: 100%;
+    padding: 13px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    border: none;
+    color: #031A12;
+    background: linear-gradient(135deg, #34D399, var(--green));
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.28);
+  }
+  .btn-green:hover:not(:disabled) { filter: brightness(1.07); }
+
+  .btn-danger {
+    width: 100%;
+    padding: 12px 20px;
+    font-size: 14px;
+    font-weight: 700;
+    border: none;
+    color: #FFF;
+    background: linear-gradient(135deg, #F87171, var(--red));
+  }
+
+  .btn-amber {
+    width: 100%;
+    padding: 12px 20px;
+    font-size: 14px;
+    font-weight: 700;
+    border: none;
+    color: #1F1300;
+    background: linear-gradient(135deg, #FBBF24, var(--amber));
+  }
+
+  /* File list */
+  .file-list {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 155px;
+    overflow-y: auto;
+  }
+  .file-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .file-name { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-size { color: var(--cyan-bright); font-size: 12px; font-weight: 600; }
+  .file-rm {
+    border: none; background: transparent; color: var(--text-dim); cursor: pointer;
+    font-size: 16px; line-height: 1; padding: 2px 5px; border-radius: 6px;
+  }
+  .file-rm:hover { color: var(--red); background: rgba(239, 68, 68, 0.12); }
+
+  /* Speed limit row */
+  .opt-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 14px 0;
+    padding: 10px 14px;
+    border-radius: 11px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .opt-left { display: flex; align-items: center; gap: 10px; }
+  .num-input {
+    width: 78px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-card-solid);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+  }
+  .num-input:focus { border-color: var(--cyan); }
+
+  /* 6-Digit Display (Sender) */
+  .pair-box {
+    text-align: center;
+    border-color: var(--border-strong);
+    position: relative;
+    overflow: hidden;
+  }
+  .radar-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--cyan-bright);
+  }
+  .pulse-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--cyan-bright);
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.7);
+    animation: pulse 1.6s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.65); }
+    70% { box-shadow: 0 0 0 12px rgba(34, 211, 238, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
+  }
+
+  .digit-display {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    margin: 10px 0 16px;
+  }
+  .digit-tile {
+    width: 54px;
+    height: 66px;
+    border-radius: 13px;
+    background: var(--bg-input);
+    border: 1.5px solid var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    font-size: 32px;
+    font-weight: 800;
+    color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 6px 18px rgba(6, 182, 212, 0.12);
+  }
+  .digit-sep { font-size: 24px; color: var(--text-dim); font-weight: 700; margin: 0 2px; }
+
+  /* 6-Digit OTP Input (Receiver) */
+  .otp-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    margin: 14px 0 10px;
+  }
+  .otp-input {
+    width: 54px;
+    height: 64px;
+    text-align: center;
+    font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    font-size: 30px;
+    font-weight: 800;
+    border-radius: 13px;
+    border: 1.5px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text);
+    outline: none;
+    transition: all 0.15s ease;
+  }
+  .otp-input:focus {
+    border-color: var(--cyan-bright);
+    box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.2);
+    transform: translateY(-1px);
+  }
+  .otp-input.filled { border-color: var(--green); }
+
+  .ticket-input {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text);
+    font-family: Consolas, monospace;
+    font-size: 12.5px;
+    outline: none;
+  }
+  .ticket-input:focus { border-color: var(--cyan-bright); }
+
+  .link-toggle {
+    background: none;
+    border: none;
+    color: var(--cyan-bright);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 6px;
+  }
+  .link-toggle:hover { text-decoration: underline; }
+
+  /* Live Dashboard */
+  .progress-track {
+    height: 12px;
+    border-radius: 99px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    margin: 12px 0;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--cyan), var(--green));
+    transition: width 0.18s linear;
+    box-shadow: 0 0 14px rgba(34, 211, 238, 0.55);
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .stat-box {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 10px 12px;
+  }
+  .stat-label { font-size: 10.5px; color: var(--text-dim); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-val { font-size: 15px; font-weight: 800; margin-top: 4px; color: var(--text); }
+
+  .chart-wrap {
+    margin-top: 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px 6px;
+  }
+  .chart-head {
+    display: flex; justify-content: space-between; font-size: 11px; color: var(--text-dim); margin-bottom: 4px; font-weight: 600;
+  }
+  canvas#speedChart { width: 100%; height: 76px; display: block; }
+
+  /* History */
+  .hist-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+  }
+  .hist-dir {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 15px; flex-shrink: 0;
+  }
+  .hist-dir.sent { background: rgba(6, 182, 212, 0.16); color: var(--cyan-bright); }
+  .hist-dir.received { background: rgba(16, 185, 129, 0.16); color: var(--green); }
+
+  .toast {
+    position: fixed;
+    bottom: 22px;
+    right: 26px;
+    background: var(--bg-card-solid);
+    border: 1px solid var(--cyan);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition: all 0.22s ease;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  .hidden { display: none !important; }
+  .err-banner {
+    margin-top: 10px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #FCA5A5;
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <svg width="42" height="42" viewBox="0 0 64 64" fill="none">
+      <rect x="2" y="2" width="60" height="60" rx="16" fill="#0D1B2E" stroke="#06B6D4" stroke-width="3"/>
+      <path d="M18 29L32 15L46 29" stroke="#22D3EE" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M18 35L32 49L46 35" stroke="#10B981" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="28.5" y="28.5" width="7" height="7" rx="2" fill="#F8FAFC"/>
+    </svg>
+    <div>
+      <div class="brand-title">CHUNQ</div>
+      <span class="unlimited-pill" data-i18n="unlimited">UNLIMITED SIZE</span>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <button class="nav-btn active" id="navSend" onclick="switchTab('send')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      <span data-i18n="tabSend">Göndər</span>
+    </button>
+    <button class="nav-btn" id="navReceive" onclick="switchTab('receive')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+      <span data-i18n="tabReceive">Qəbul et</span>
+    </button>
+    <button class="nav-btn" id="navHistory" onclick="switchTab('history')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+      <span data-i18n="tabHistory">Tarixçə</span>
+      <span class="badge" id="histBadge">0</span>
+    </button>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="control-row">
+      <button class="mini-btn active" id="langAZ" onclick="setLang('az')">AZ</button>
+      <button class="mini-btn" id="langTR" onclick="setLang('tr')">TR</button>
+      <button class="mini-btn" id="langEN" onclick="setLang('en')">EN</button>
+    </div>
+    <div class="control-row">
+      <button class="mini-btn" id="themeBtn" onclick="toggleTheme()">☀ Light</button>
+      <button class="mini-btn active" id="soundBtn" onclick="toggleSound()">🔔 Səs</button>
+    </div>
+    <div class="sec-card">
+      <div><span class="sec-dot"></span><strong>QUIC E2E Encrypted</strong></div>
+      <div style="margin-top:2px">BLAKE3 • &lt;30 MB RAM</div>
+    </div>
+  </div>
+</aside>
+
+<main class="main">
+  <!-- SEND VIEW -->
+  <section id="viewSend">
+    <div class="page-head">
+      <div>
+        <div class="page-title" data-i18n="sendTitle">Fayl və ya Qovluq Göndər</div>
+        <div class="page-sub" data-i18n="sendSub">Limitsiz ölçü • 6 rəqəmli kodla birbaşa P2P paylaşım</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="picker-zone">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <div style="font-size:15px;font-weight:700;margin-top:8px" data-i18n="pickPrompt">İstənilən faylı və ya bütöv qovluğu seç</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:3px" data-i18n="pickHint">Ölçü limiti yoxdur • Çoxlu fayl və qovluq dəstəklənir</div>
+        <div class="picker-actions">
+          <button class="btn" id="btnPickFiles" onclick="pickFiles()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span data-i18n="selectFiles">Fayl(lar) Seç</span>
+          </button>
+          <button class="btn" id="btnPickFolder" onclick="pickFolder()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span data-i18n="selectFolder">Qovluq Seç</span>
+          </button>
+          <button class="btn hidden" id="btnClearFiles" onclick="clearFiles()" style="color:var(--red)">
+            <span data-i18n="clear">Təmizlə</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="file-list hidden" id="selectedList"></div>
+
+      <div class="opt-row">
+        <div class="opt-left">
+          <input type="checkbox" id="sendLimitChk" onchange="toggleLimitInput('send')" style="width:16px;height:16px;accent-color:var(--cyan)"/>
+          <label for="sendLimitChk" style="font-weight:600;cursor:pointer" data-i18n="limitSpeed">Sürət Limiti</label>
+          <input type="number" id="sendLimitVal" class="num-input hidden" value="25" min="0.1" step="1" />
+          <span id="sendLimitUnit" class="hidden" style="color:var(--text-muted)">MB/s</span>
+        </div>
+        <div id="sendTotalBadge" style="font-size:12.5px;color:var(--cyan-bright);font-weight:700"></div>
+      </div>
+
+      <button class="btn btn-primary" id="btnStartSend" onclick="startSend()" disabled>
+        <span data-i18n="startSendBtn">6 Rəqəmli Kod Yarat və Göndər</span>
+      </button>
+      <button class="btn btn-danger hidden" id="btnCancelSend" onclick="cancelTransfer()">
+        <span data-i18n="cancelBtn">Dayandır / Ləğv Et</span>
+      </button>
+    </div>
+
+    <!-- 6-Digit Pair Code Card -->
+    <div class="card pair-box hidden" id="pairCodeCard" style="margin-top:16px">
+      <div class="radar-wrap">
+        <span class="pulse-dot"></span>
+        <span data-i18n="pairHeader">6 RƏQƏMLİ EŞLƏŞMƏ KODU</span>
+      </div>
+      <div class="digit-display" id="digitDisplay"></div>
+      <div style="display:flex;gap:10px;justify-content:center">
+        <button class="btn" style="border-color:var(--cyan);color:var(--cyan-bright)" onclick="copyCode()">
+          <span data-i18n="copyCode">Kodu Kopyala</span>
+        </button>
+        <button class="btn" onclick="copyTicket()">
+          <span data-i18n="copyTicket">Offline/LAN Ticket Kopyala</span>
+        </button>
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:10px" data-i18n="pairHint">
+        Qarşı tərəf bu 6 rəqəmi yazsın — 15 dəqiqə ərzində etibarlıdır.
+      </div>
+    </div>
+  </section>
+
+  <!-- RECEIVE VIEW -->
+  <section id="viewReceive" class="hidden">
+    <div class="page-head">
+      <div>
+        <div class="page-title" data-i18n="recvTitle">Fayl Qəbul Et</div>
+        <div class="page-sub" data-i18n="recvSub">6 rəqəmli kodu daxil et — kəsilsə qaldığı yerdən avtomatik davam edir</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div id="otpSection" style="text-align:center">
+        <div style="font-size:11.5px;font-weight:700;letter-spacing:0.08em;color:var(--text-muted)" data-i18n="enter6Digits">6 RƏQƏMLİ KODU DAXİL ET</div>
+        <div class="otp-row" id="otpRow">
+          <input class="otp-input" maxlength="1" inputmode="numeric" data-idx="0" />
+          <input class="otp-input" maxlength="1" inputmode="numeric" data-idx="1" />
+          <input class="otp-input" maxlength="1" inputmode="numeric" data-idx="2" />
+          <span class="digit-sep">—</span>
+          <input class="otp-input" maxlength="1" inputmode="numeric" data-idx="3" />
+          <input class="otp-input" maxlength="1" inputmode="numeric" data-idx="4" />
+          <input class="otp-input" maxlength="1" inputmode="numeric" data-idx="5" />
+        </div>
+        <div style="display:flex;gap:10px;justify-content:center;align-items:center;margin-top:8px">
+          <button class="btn" style="padding:7px 14px;font-size:12.5px" onclick="pasteFromClipboard()">
+            <span data-i18n="pasteBtn">Yapışdır (Paste)</span>
+          </button>
+          <button class="btn" style="padding:7px 14px;font-size:12.5px" onclick="clearOtp()">
+            <span data-i18n="clear">Təmizlə</span>
+          </button>
+        </div>
+        <button class="link-toggle" onclick="toggleTicketMode(true)" data-i18n="switchToTicket">
+          Və ya Offline/LAN ticket (chunq-...) yapışdır
+        </button>
+      </div>
+
+      <div id="ticketSection" class="hidden">
+        <div style="font-size:11.5px;font-weight:700;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:8px">OFFLINE / LAN TICKET</div>
+        <input id="ticketInput" class="ticket-input" placeholder="chunq-..." />
+        <button class="link-toggle" onclick="toggleTicketMode(false)" data-i18n="switchToOtp">
+          ← 6 rəqəmli kod girişinə qayıt
+        </button>
+      </div>
+
+      <div class="opt-row" style="margin-top:16px">
+        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">
+          <span style="color:var(--text-dim);font-size:11.5px;font-weight:700;display:block" data-i18n="saveTo">YADDA SAXLAMA QOVLUĞU</span>
+          <span id="outputDirText" style="font-weight:600;font-size:13px"></span>
+        </div>
+        <button class="btn" id="btnPickOut" onclick="pickOutputDir()" style="padding:7px 14px;font-size:12.5px">
+          <span data-i18n="changeBtn">Dəyiş...</span>
+        </button>
+      </div>
+
+      <div class="opt-row">
+        <div class="opt-left">
+          <input type="checkbox" id="recvLimitChk" onchange="toggleLimitInput('recv')" style="width:16px;height:16px;accent-color:var(--green)"/>
+          <label for="recvLimitChk" style="font-weight:600;cursor:pointer" data-i18n="limitSpeed">Sürət Limiti</label>
+          <input type="number" id="recvLimitVal" class="num-input hidden" value="25" min="0.1" step="1" />
+          <span id="recvLimitUnit" class="hidden" style="color:var(--text-muted)">MB/s</span>
+        </div>
+      </div>
+
+      <button class="btn btn-green" id="btnStartRecv" onclick="startReceive()">
+        <span data-i18n="startRecvBtn">Qoşul və Yüklə (Auto-Resume)</span>
+      </button>
+      <button class="btn btn-amber hidden" id="btnPauseRecv" onclick="cancelTransfer()">
+        <span data-i18n="pauseBtn">Dayandır və İrəliləyişi Yadda Saxla</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- HISTORY VIEW -->
+  <section id="viewHistory" class="hidden">
+    <div class="page-head">
+      <div>
+        <div class="page-title" data-i18n="histTitle">Transfer Tarixçəsi</div>
+        <div class="page-sub" data-i18n="histSub">Bu sessiyada göndərilən və qəbul edilən fayllar</div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div id="historyList" style="display:flex;flex-direction:column;gap:10px"></div>
+    </div>
+  </section>
+
+  <!-- LIVE TRANSFER DASHBOARD -->
+  <section class="card hidden" id="liveDashboard">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <div>
+        <div id="dashStatus" style="font-size:15px;font-weight:800;color:var(--cyan-bright)">Transferring...</div>
+        <div id="dashFileName" style="font-size:12.5px;color:var(--text-muted);margin-top:2px"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn hidden" id="btnOpenFolder" onclick="openSavedFolder()" style="border-color:var(--green);color:var(--green);padding:7px 14px;font-size:12.5px">
+          <span data-i18n="openFolder">Qovluğu Aç</span>
+        </button>
+        <button class="btn hidden" id="btnNewTransfer" onclick="resetTransfer()" style="padding:7px 14px;font-size:12.5px">
+          <span data-i18n="newTransfer">Yeni Transfer</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="resumeBadge" class="hidden" style="margin-top:8px;font-size:12px;color:var(--green);font-weight:600"></div>
+
+    <div id="progressSection" class="hidden">
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label" data-i18n="statSpeed">Sürət</div>
+          <div class="stat-val" id="statSpeed">0 B/s</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label" data-i18n="statDone">Köçürülən</div>
+          <div class="stat-val" id="statDone">0 / 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label" data-i18n="statEta">Qalan Vaxt</div>
+          <div class="stat-val" id="statEta">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label" data-i18n="statChunks">BLAKE3 Parça</div>
+          <div class="stat-val" id="statChunks">0 / 0</div>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <div class="chart-head">
+          <span data-i18n="speedGraph">Canlı Sürət Qrafiki</span>
+          <span id="chartPeak">Peak: 0 B/s</span>
+        </div>
+        <canvas id="speedChart" width="660" height="76"></canvas>
+      </div>
+    </div>
+
+    <div id="errBanner" class="err-banner hidden"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const I18N = {
+  az: {
+    unlimited: "LİMİTSİZ ÖLÇÜ",
+    tabSend: "Göndər",
+    tabReceive: "Qəbul et",
+    tabHistory: "Tarixçə",
+    sendTitle: "Fayl və ya Qovluq Göndər",
+    sendSub: "Limitsiz ölçü • 6 rəqəmli kodla birbaşa P2P paylaşım",
+    pickPrompt: "İstənilən faylı və ya bütöv qovluğu seç",
+    pickHint: "Ölçü limiti yoxdur • Çoxlu fayl və qovluq dəstəklənir",
+    selectFiles: "Fayl(lar) Seç",
+    selectFolder: "Qovluq Seç",
+    clear: "Təmizlə",
+    limitSpeed: "Sürət Limiti",
+    startSendBtn: "6 Rəqəmli Kod Yarat və Göndər",
+    cancelBtn: "Dayandır / Ləğv Et",
+    pairHeader: "6 RƏQƏMLİ EŞLƏŞMƏ KODU",
+    copyCode: "Kodu Kopyala",
+    copyTicket: "Offline/LAN Ticket Kopyala",
+    pairHint: "Qarşı tərəf bu 6 rəqəmi yazsın — 15 dəqiqə ərzində etibarlıdır.",
+    recvTitle: "Fayl Qəbul Et",
+    recvSub: "6 rəqəmli kodu daxil et — kəsilsə qaldığı yerdən avtomatik davam edir",
+    enter6Digits: "6 RƏQƏMLİ KODU DAXİL ET",
+    pasteBtn: "Yapışdır (Paste)",
+    switchToTicket: "Və ya Offline/LAN ticket (chunq-...) yapışdır",
+    switchToOtp: "← 6 rəqəmli kod girişinə qayıt",
+    saveTo: "YADDA SAXLAMA QOVLUĞU",
+    changeBtn: "Dəyiş...",
+    startRecvBtn: "Qoşul və Yüklə (Auto-Resume)",
+    pauseBtn: "Dayandır və İrəliləyişi Yadda Saxla",
+    histTitle: "Transfer Tarixçəsi",
+    histSub: "Bu sessiyada göndərilən və qəbul edilən fayllar",
+    openFolder: "Qovluğu Aç",
+    newTransfer: "Yeni Transfer",
+    statSpeed: "Sürət",
+    statDone: "Köçürülən",
+    statEta: "Qalan Vaxt",
+    statChunks: "BLAKE3 Parça",
+    speedGraph: "Canlı Sürət Qrafiki",
+    emptyHist: "Hələ tamamlanmış transfer yoxdur.",
+    copiedCode: "6 rəqəmli kod kopyalandı!",
+    copiedTicket: "Offline/LAN ticket kopyalandı!",
+    stPacking: "Qovluq / fayllar paketlənir...",
+    stInit: "P2P düyünü və NAT keşfi başladılır...",
+    stWaiting: "Qarşı tərəfin kodu daxil etməsi gözlənilir...",
+    stConnecting: "QUIC ilə birbaşa qoşulur (hole punching / relay)...",
+    stTransferring: "Köçürülür (E2E Şifrəli)...",
+    stExtracting: "Qovluq avtomatik açılır...",
+    stCompleted: "Transfer uğurla tamamlandı!",
+    stCancelled: "Transfer dayandırıldı (irəliləyiş yadda saxlanıldı)",
+    stError: "Transfer Xətası",
+  },
+  tr: {
+    unlimited: "LİMİTSİZ BOYUT",
+    tabSend: "Gönder",
+    tabReceive: "Al",
+    tabHistory: "Geçmiş",
+    sendTitle: "Dosya veya Klasör Gönder",
+    sendSub: "Limitsiz boyut • 6 haneli kodla doğrudan P2P paylaşım",
+    pickPrompt: "İstediğin dosyayı veya klasörü seç",
+    pickHint: "Boyut sınırı yok • Çoklu dosya ve klasör desteklenir",
+    selectFiles: "Dosya(lar) Seç",
+    selectFolder: "Klasör Seç",
+    clear: "Temizle",
+    limitSpeed: "Hız Limiti",
+    startSendBtn: "6 Haneli Kod Oluştur ve Gönder",
+    cancelBtn: "Durdur / İptal Et",
+    pairHeader: "6 HANELİ EŞLEŞME KODU",
+    copyCode: "Kodu Kopyala",
+    copyTicket: "Offline/LAN Ticket Kopyala",
+    pairHint: "Karşı taraf bu 6 haneyi girsin — 15 dakika geçerlidir.",
+    recvTitle: "Dosya Al",
+    recvSub: "6 haneli kodu gir — kesilirse kaldığı yerden otomatik devam eder",
+    enter6Digits: "6 HANELİ KODU GİR",
+    pasteBtn: "Yapıştır (Paste)",
+    switchToTicket: "Veya Offline/LAN ticket (chunq-...) yapıştır",
+    switchToOtp: "← 6 haneli kod girişine dön",
+    saveTo: "KAYIT KLASÖRÜ",
+    changeBtn: "Değiştir...",
+    startRecvBtn: "Bağlan ve İndir (Auto-Resume)",
+    pauseBtn: "Duraklat ve İlerlemeyi Kaydet",
+    histTitle: "Transfer Geçmişi",
+    histSub: "Bu oturumda gönderilen ve alınan dosyalar",
+    openFolder: "Klasörü Aç",
+    newTransfer: "Yeni Transfer",
+    statSpeed: "Hız",
+    statDone: "Aktarılan",
+    statEta: "Kalan Süre",
+    statChunks: "BLAKE3 Parça",
+    speedGraph: "Canlı Hız Grafiği",
+    emptyHist: "Henüz tamamlanan transfer yok.",
+    copiedCode: "6 haneli kod kopyalandı!",
+    copiedTicket: "Offline/LAN ticket kopyalandı!",
+    stPacking: "Klasör / dosyalar paketleniyor...",
+    stInit: "P2P düğümü ve NAT keşfi başlatılıyor...",
+    stWaiting: "Alıcının kodu girmesi bekleniyor...",
+    stConnecting: "QUIC ile doğrudan bağlanılıyor...",
+    stTransferring: "Aktarılıyor (E2E Şifreli)...",
+    stExtracting: "Klasör otomatik çıkarılıyor...",
+    stCompleted: "Transfer başarıyla tamamlandı!",
+    stCancelled: "Transfer durduruldu (ilerleme kaydedildi)",
+    stError: "Transfer Hatası",
+  },
+  en: {
+    unlimited: "UNLIMITED SIZE",
+    tabSend: "Send",
+    tabReceive: "Receive",
+    tabHistory: "History",
+    sendTitle: "Send Files or Folders",
+    sendSub: "No file size limit • Direct P2P with 6-digit pairing code",
+    pickPrompt: "Choose any files or a whole folder",
+    pickHint: "Unlimited size • Multi-file & folder transfer supported",
+    selectFiles: "Select File(s)",
+    selectFolder: "Select Folder",
+    clear: "Clear",
+    limitSpeed: "Speed Limit",
+    startSendBtn: "Generate 6-Digit Code & Send",
+    cancelBtn: "Stop / Cancel",
+    pairHeader: "6-DIGIT PAIR CODE",
+    copyCode: "Copy Code",
+    copyTicket: "Copy Offline/LAN Ticket",
+    pairHint: "Share these 6 digits with the receiver — valid for 15 minutes.",
+    recvTitle: "Receive Files",
+    recvSub: "Enter the 6-digit code — automatically resumes if interrupted",
+    enter6Digits: "ENTER 6-DIGIT CODE",
+    pasteBtn: "Paste",
+    switchToTicket: "Or paste an Offline/LAN ticket (chunq-...)",
+    switchToOtp: "← Back to 6-digit code input",
+    saveTo: "SAVE TO FOLDER",
+    changeBtn: "Change...",
+    startRecvBtn: "Connect & Download (Auto-Resume)",
+    pauseBtn: "Pause & Save Progress",
+    histTitle: "Transfer History",
+    histSub: "Completed transfers in this session",
+    openFolder: "Open Folder",
+    newTransfer: "New Transfer",
+    statSpeed: "Speed",
+    statDone: "Transferred",
+    statEta: "ETA",
+    statChunks: "BLAKE3 Chunks",
+    speedGraph: "Live Speed Graph",
+    emptyHist: "No completed transfers yet.",
+    copiedCode: "6-digit code copied!",
+    copiedTicket: "Offline/LAN ticket copied!",
+    stPacking: "Bundling folder / files...",
+    stInit: "Starting P2P node & NAT discovery...",
+    stWaiting: "Waiting for receiver to enter code...",
+    stConnecting: "Connecting over QUIC (hole punching / relay)...",
+    stTransferring: "Transferring (E2E Encrypted)...",
+    stExtracting: "Extracting folder automatically...",
+    stCompleted: "Transfer complete!",
+    stCancelled: "Transfer paused (progress saved)",
+    stError: "Transfer Error",
+  }
+};
+
+let lang = 'az';
+let soundEnabled = true;
+let ticketMode = false;
+let currentTab = 'send';
+let appState = null;
+let lastStatus = 'idle';
+
+const otpInputs = Array.from(document.querySelectorAll('.otp-input'));
+otpInputs.forEach((inp, idx) => {
+  inp.addEventListener('input', (e) => {
+    const digits = inp.value.replace(/\D/g, '');
+    if (digits.length > 1) {
+      fillOtp(digits);
+      return;
+    }
+    inp.value = digits;
+    inp.classList.toggle('filled', digits.length === 1);
+    if (digits.length === 1 && idx < 5) otpInputs[idx + 1].focus();
+  });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !inp.value && idx > 0) {
+      otpInputs[idx - 1].focus();
+      otpInputs[idx - 1].value = '';
+      otpInputs[idx - 1].classList.remove('filled');
+    } else if (e.key === 'Enter') {
+      startReceive();
+    }
+  });
+  inp.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text').trim();
+    applyPastedCodeOrTicket(text);
+  });
+});
+
+function applyPastedCodeOrTicket(text) {
+  if (/^chunq-/i.test(text)) {
+    toggleTicketMode(true);
+    document.getElementById('ticketInput').value = text;
+    return;
+  }
+  const digits = text.replace(/\D/g, '').slice(0, 6);
+  fillOtp(digits);
+}
+
+function fillOtp(digits) {
+  otpInputs.forEach((inp, i) => {
+    inp.value = digits[i] || '';
+    inp.classList.toggle('filled', !!digits[i]);
+  });
+  const next = Math.min(digits.length, 5);
+  otpInputs[next].focus();
+}
+
+function clearOtp() {
+  fillOtp('');
+  otpInputs[0].focus();
+}
+
+async function pasteFromClipboard() {
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    applyPastedCodeOrTicket(text);
+  } catch {
+    showToast('Ctrl+V');
+  }
+}
+
+function toggleTicketMode(useTicket) {
+  ticketMode = useTicket;
+  document.getElementById('otpSection').classList.toggle('hidden', useTicket);
+  document.getElementById('ticketSection').classList.toggle('hidden', !useTicket);
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  ['send', 'receive', 'history'].forEach(t => {
+    document.getElementById('view' + t[0].toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
+    document.getElementById('nav' + t[0].toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
+  });
+}
+
+function setLang(l) {
+  lang = l;
+  ['AZ', 'TR', 'EN'].forEach(code => {
+    document.getElementById('lang' + code).classList.toggle('active', code.toLowerCase() === l);
+  });
+  const dict = I18N[lang];
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (dict[key]) el.textContent = dict[key];
+  });
+  if (appState) renderState(appState);
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('themeBtn').textContent = isDark ? '🌙 Dark' : '☀ Light';
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  const btn = document.getElementById('soundBtn');
+  btn.classList.toggle('active', soundEnabled);
+  btn.textContent = soundEnabled ? '🔔 Səs' : '🔕 Səssiz';
+}
+
+function playCompleteChime() {
+  if (!soundEnabled) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.11, ctx.currentTime + i * 0.09 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.09 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.09);
+      osc.stop(ctx.currentTime + i * 0.09 + 0.38);
+    });
+  } catch {}
+}
+
+function toggleLimitInput(prefix) {
+  const checked = document.getElementById(prefix + 'LimitChk').checked;
+  document.getElementById(prefix + 'LimitVal').classList.toggle('hidden', !checked);
+  document.getElementById(prefix + 'LimitUnit').classList.toggle('hidden', !checked);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function formatBytes(b) {
+  if (!b || b <= 0) return '0 B';
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let i = 0, v = b;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return (i === 0 ? v : v.toFixed(i >= 2 ? 2 : 1)) + ' ' + units[i];
+}
+
+function formatEta(secs) {
+  if (secs === null || secs === undefined) return '--';
+  if (secs <= 0) return '0s';
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2,'0')}m`;
+  if (m > 0) return `${m}m ${String(s).padStart(2,'0')}s`;
+  return `${s}s`;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body !== undefined ? JSON.stringify(body) : '{}'
+  });
+  return res.json();
+}
+
+async function pickFiles() { await api('/api/pick-files'); }
+async function pickFolder() { await api('/api/pick-folder'); }
+async function removeItem(index) { await api('/api/remove-item', { index }); }
+async function clearFiles() { await api('/api/clear-items'); }
+async function pickOutputDir() { await api('/api/pick-output-dir'); }
+async function cancelTransfer() { await api('/api/cancel'); }
+async function resetTransfer() { await api('/api/reset'); }
+
+async function openSavedFolder(customPath) {
+  const target = customPath || (appState && appState.saved_output_path) || (appState && appState.output_dir);
+  if (target) await api('/api/open-folder', { path: target });
+}
+
+async function startSend() {
+  const limitChk = document.getElementById('sendLimitChk').checked;
+  const limitVal = limitChk ? parseFloat(document.getElementById('sendLimitVal').value) : null;
+  await api('/api/send/start', { limit_mbps: limitVal });
+}
+
+async function startReceive() {
+  const codeOrTicket = ticketMode
+    ? document.getElementById('ticketInput').value.trim()
+    : otpInputs.map(i => i.value).join('');
+  const limitChk = document.getElementById('recvLimitChk').checked;
+  const limitVal = limitChk ? parseFloat(document.getElementById('recvLimitVal').value) : null;
+  await api('/api/receive/start', { code_or_ticket: codeOrTicket, limit_mbps: limitVal });
+}
+
+async function copyCode() {
+  if (appState && appState.pair_code) {
+    await navigator.clipboard.writeText(appState.pair_code);
+    showToast(I18N[lang].copiedCode);
+  }
+}
+
+async function copyTicket() {
+  if (appState && appState.ticket) {
+    await navigator.clipboard.writeText(appState.ticket);
+    showToast(I18N[lang].copiedTicket);
+  }
+}
+
+function drawSpeedChart(samples) {
+  const canvas = document.getElementById('speedChart');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!samples || samples.length === 0) {
+    document.getElementById('chartPeak').textContent = 'Peak: 0 B/s';
+    return;
+  }
+
+  const maxVal = Math.max(...samples, 1024);
+  document.getElementById('chartPeak').textContent = 'Peak: ' + formatBytes(maxVal) + '/s';
+
+  const padY = 8;
+  const plotH = h - padY * 2;
+  const stepX = samples.length > 1 ? w / (samples.length - 1) : w;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(34, 211, 238, 0.38)');
+  grad.addColorStop(1, 'rgba(34, 211, 238, 0.0)');
+
+  ctx.beginPath();
+  samples.forEach((v, i) => {
+    const x = i * stepX;
+    const y = h - padY - (v / maxVal) * plotH;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#22D3EE';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  ctx.lineTo((samples.length - 1) * stepX, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+}
+
+function renderState(s) {
+  if (lastStatus !== 'completed' && s.status === 'completed') {
+    playCompleteChime();
+  }
+  lastStatus = s.status;
+  appState = s;
+
+  const d = I18N[lang];
+  const busy = ['packing','initializing','waiting','connecting','transferring','extracting'].includes(s.status);
+
+  // Selected files list
+  const listEl = document.getElementById('selectedList');
+  document.getElementById('btnClearFiles').classList.toggle('hidden', s.selected_items.length === 0 || busy);
+  document.getElementById('btnPickFiles').disabled = busy;
+  document.getElementById('btnPickFolder').disabled = busy;
+  document.getElementById('btnPickOut').disabled = busy;
+
+  if (s.selected_items.length > 0) {
+    listEl.classList.remove('hidden');
+    listEl.innerHTML = s.selected_items.map((it, i) => `
+      <div class="file-row">
+        <span>${it.is_dir ? '📁' : '📄'}</span>
+        <span class="file-name" title="${it.path}">${it.name}</span>
+        <span class="file-size">${formatBytes(it.size)}</span>
+        ${busy ? '' : `<button class="file-rm" onclick="removeItem(${i})">×</button>`}
+      </div>
+    `).join('');
+    document.getElementById('sendTotalBadge').textContent =
+      `${s.selected_items.length} • ${formatBytes(s.selected_total_size)}`;
+  } else {
+    listEl.classList.add('hidden');
+    document.getElementById('sendTotalBadge').textContent = '';
+  }
+
+  document.getElementById('outputDirText').textContent = s.output_dir;
+
+  // Buttons state
+  const sendBusy = busy && s.mode === 'send';
+  const recvBusy = busy && s.mode === 'receive';
+  document.getElementById('btnStartSend').classList.toggle('hidden', sendBusy);
+  document.getElementById('btnStartSend').disabled = busy || s.selected_items.length === 0;
+  document.getElementById('btnCancelSend').classList.toggle('hidden', !sendBusy);
+
+  document.getElementById('btnStartRecv').classList.toggle('hidden', recvBusy);
+  document.getElementById('btnStartRecv').disabled = busy;
+  document.getElementById('btnPauseRecv').classList.toggle('hidden', !recvBusy);
+
+  // Pair code card
+  const pairCard = document.getElementById('pairCodeCard');
+  if (s.pair_code && s.mode === 'send' && (s.status === 'waiting' || s.status === 'transferring')) {
+    pairCard.classList.remove('hidden');
+    const clean = s.pair_code.replace(/\D/g, '');
+    document.getElementById('digitDisplay').innerHTML =
+      clean.slice(0,3).split('').map(c => `<div class="digit-tile">${c}</div>`).join('') +
+      `<span class="digit-sep">—</span>` +
+      clean.slice(3,6).split('').map(c => `<div class="digit-tile">${c}</div>`).join('');
+  } else {
+    pairCard.classList.add('hidden');
+  }
+
+  // Live Dashboard
+  const dash = document.getElementById('liveDashboard');
+  if (s.status === 'idle') {
+    dash.classList.add('hidden');
+  } else {
+    dash.classList.remove('hidden');
+    const statusMap = {
+      packing: [d.stPacking, 'var(--cyan-bright)'],
+      initializing: [d.stInit, 'var(--cyan-bright)'],
+      waiting: [d.stWaiting, 'var(--cyan-bright)'],
+      connecting: [d.stConnecting, 'var(--cyan-bright)'],
+      transferring: [d.stTransferring, 'var(--cyan-bright)'],
+      extracting: [d.stExtracting, 'var(--cyan-bright)'],
+      completed: [d.stCompleted, 'var(--green)'],
+      cancelled: [d.stCancelled, 'var(--amber)'],
+      error: [d.stError, 'var(--red)'],
+    };
+    const [stText, stCol] = statusMap[s.status] || [s.status, 'var(--text)'];
+    const stEl = document.getElementById('dashStatus');
+    stEl.textContent = stText;
+    stEl.style.color = stCol;
+
+    document.getElementById('dashFileName').textContent = s.active_file_name
+      ? s.active_file_name.replace(/\.chunq\.tar$/, '')
+      : '';
+
+    const resBadge = document.getElementById('resumeBadge');
+    if (s.resumed_from_chunks) {
+      resBadge.classList.remove('hidden');
+      resBadge.textContent = `⚡ Auto-Resume: ${s.resumed_from_chunks} / ${s.total_chunks} chunks already verified`;
+    } else {
+      resBadge.classList.add('hidden');
+    }
+
+    const showProg = s.total_bytes > 0 && ['transferring','extracting','completed','cancelled'].includes(s.status);
+    document.getElementById('progressSection').classList.toggle('hidden', !showProg);
+    if (showProg) {
+      const pct = Math.min(100, (s.bytes_transferred / s.total_bytes) * 100);
+      document.getElementById('progressFill').style.width = pct.toFixed(2) + '%';
+      document.getElementById('statSpeed').textContent = formatBytes(s.speed_bps) + '/s';
+      document.getElementById('statDone').textContent = `${formatBytes(s.bytes_transferred)} / ${formatBytes(s.total_bytes)}`;
+      document.getElementById('statEta').textContent = formatEta(s.eta_secs);
+      document.getElementById('statChunks').textContent = `${s.chunks_completed} / ${s.total_chunks}`;
+      drawSpeedChart(s.speed_history);
+    }
+
+    document.getElementById('btnOpenFolder').classList.toggle('hidden', !(s.status === 'completed' && s.saved_output_path));
+    document.getElementById('btnNewTransfer').classList.toggle('hidden', busy);
+
+    const errEl = document.getElementById('errBanner');
+    if (s.error) {
+      errEl.classList.remove('hidden');
+      errEl.textContent = s.error;
+    } else {
+      errEl.classList.add('hidden');
+    }
+  }
+
+  // History
+  document.getElementById('histBadge').textContent = String(s.history.length);
+  const histEl = document.getElementById('historyList');
+  if (s.history.length === 0) {
+    histEl.innerHTML = `<div style="text-align:center;color:var(--text-dim);padding:24px;font-size:13px">${d.emptyHist}</div>`;
+  } else {
+    histEl.innerHTML = s.history.map(h => `
+      <div class="hist-item">
+        <div class="hist-dir ${h.direction}">${h.direction === 'sent' ? '↑' : '↓'}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</div>
+          <div style="font-size:12px;color:var(--text-muted)">${formatBytes(h.size)} • Avg ${formatBytes(h.avg_speed_bps)}/s • ${formatEta(h.elapsed_secs)}</div>
+        </div>
+        ${h.output_dir ? `<button class="btn" style="padding:6px 12px;font-size:12px" onclick="openSavedFolder(${JSON.stringify(h.output_dir).replace(/"/g,'&quot;')})">${d.openFolder}</button>` : ''}
+      </div>
+    `).join('');
+  }
+}
+
+// Subscribe to live Server-Sent Events
+const evtSource = new EventSource('/api/events');
+evtSource.onmessage = (e) => {
+  try { renderState(JSON.parse(e.data)); } catch {}
+};
+
+setLang('az');
+</script>
+</body>
+</html>
